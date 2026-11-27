@@ -1,0 +1,4 @@
+#!/bin/sh
+launchctl bootout system /var/jb/Library/LaunchDaemons/local.wifipilot.daemon.plist >/dev/null 2>&1 || true
+rm -f /var/run/local.wifipilot.sock
+exit 0

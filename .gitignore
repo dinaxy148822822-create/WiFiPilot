@@ -1,0 +1,9 @@
+.DS_Store
+.theos/
+packages/
+dist/
+__pycache__/
+*.pyc
+*.deb
+*.dSYM/
+app/Resources/*.png

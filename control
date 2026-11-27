@@ -1,0 +1,9 @@
+Package: local.wifipilot
+Name: WiFiPilot (Experimental)
+Version: 0.1.0
+Architecture: iphoneos-arm64
+Description: Experimental saved-network switcher with diagnostics, manual tests and opt-in RSSI automation. Rootless iOS 16 only; device testing required.
+Maintainer: WiFiPilot contributors
+Author: WiFiPilot contributors
+Section: Networking
+Depends: firmware (>= 16.0), firmware (<< 17.0), uikittools

@@ -1,0 +1,8 @@
+#!/bin/sh
+set -u
+if [ "${1:-}" = configure ]; then
+  launchctl bootout system /var/jb/Library/LaunchDaemons/local.wifipilot.daemon.plist >/dev/null 2>&1 || true
+  launchctl bootstrap system /var/jb/Library/LaunchDaemons/local.wifipilot.daemon.plist >/dev/null 2>&1 || true
+  uicache -p /var/jb/Applications/WiFiPilot.app >/dev/null 2>&1 || true
+fi
+exit 0
