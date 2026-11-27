@@ -8,6 +8,7 @@
 @property(nonatomic,readonly) NSDictionary<NSString *,NSNumber *> *signals;
 - (NSArray<NSString *> *)known;
 - (NSString *)current;
+- (int)currentRSSI;
 - (BOOL)powered;
 - (BOOL)hotspot;
 - (BOOL)scan;

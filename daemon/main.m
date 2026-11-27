@@ -11,7 +11,7 @@ static NSString *const WPConfig=@"/var/jb/var/lib/wifipilot/selection.json";
     NSString *_a,*_b,*_lastSSID,*_pending,*_note;
     NSMutableSet *_verified;
     BOOL _enabled;
-    double _nextScan;
+    double _lastScanStarted;
     WPPolicy _policy;
     NSTimer *_timer;
 }
@@ -34,14 +34,14 @@ static NSString *const WPConfig=@"/var/jb/var/lib/wifipilot/selection.json";
     __weak WPPilot *weakSelf=self;
     _radio.scanFinished=^(int error){[weakSelf scanFinished:error];};
     _radio.joinFinished=^(int error){[weakSelf associationFinished:error];};
-    _timer=[NSTimer scheduledTimerWithTimeInterval:5 target:self selector:@selector(tick) userInfo:nil repeats:YES];_timer.tolerance=1;
+    _timer=[NSTimer scheduledTimerWithTimeInterval:2 target:self selector:@selector(tick) userInfo:nil repeats:YES];_timer.tolerance=0.25;
     return self;
 }
 - (BOOL)validName:(id)value {return [value isKindOfClass:NSString.class]&&[value length]>0&&[value lengthOfBytesUsingEncoding:NSUTF8StringEncoding]<=32;}
 - (void)disable:(NSString *)note {_enabled=NO;_note=note;_policy.candidate=-1;_policy.samples=0;}
 - (NSDictionary *)snapshot {
     [_radio checkTimeout];
-    return @{@"version":@"0.2.0",@"available":@(_radio.available),@"busy":@(_radio.busy||_pending.length>0),@"wifiOn":@(_radio.powered),@"hotspot":@(_radio.hotspot),@"enabled":@(_enabled),@"a":_a,@"b":_b,@"current":_radio.current,@"known":_radio.known,@"signals":_radio.signals,@"testedA":@([_verified containsObject:_a]),@"testedB":@([_verified containsObject:_b]),@"note":_note?:@"",@"radio":_radio.message};
+    return @{@"version":@"0.3.0",@"available":@(_radio.available),@"busy":@(_radio.busy||_pending.length>0),@"wifiOn":@(_radio.powered),@"hotspot":@(_radio.hotspot),@"enabled":@(_enabled),@"a":_a,@"b":_b,@"current":_radio.current,@"known":_radio.known,@"signals":_radio.signals,@"testedA":@([_verified containsObject:_a]),@"testedB":@([_verified containsObject:_b]),@"note":_note?:@"",@"radio":_radio.message};
 }
 - (NSDictionary *)reply:(NSString *)error {NSMutableDictionary *result=[[self snapshot] mutableCopy];if(error)result[@"error"]=error;return result;}
 - (NSDictionary *)handle:(NSDictionary *)command {
@@ -76,7 +76,7 @@ static NSString *const WPConfig=@"/var/jb/var/lib/wifipilot/selection.json";
         if(!_radio.powered||_radio.hotspot)return [self reply:@"wifi_off_or_hotspot"];
         if(![current isEqual:_a]&&![current isEqual:_b])return [self reply:@"current_network_not_in_pair"];
         if(NSProcessInfo.processInfo.lowPowerModeEnabled)return [self reply:@"low_power_mode"];
-        _policy.candidate=-1;_policy.samples=0;_enabled=YES;_note=@"automatic_monitoring";_lastSSID=current;_nextScan=0;
+        _policy.candidate=-1;_policy.samples=0;_enabled=YES;_note=@"automatic_monitoring";_lastSSID=current;_lastScanStarted=-100000;
         return [self reply:nil];
     }
     return [self reply:@"unknown_command"];
@@ -92,13 +92,14 @@ static NSString *const WPConfig=@"/var/jb/var/lib/wifipilot/selection.json";
     NSString *target=[_pending copy];
     if(error){_pending=@"";[self disable:@"association_failed_auto_off"];return;}
     if(!target.length)return;
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,2*NSEC_PER_SEC),dispatch_get_main_queue(),^{
-        if(![self->_pending isEqual:target])return;
-        self->_pending=@"";
-        NSString *current=self->_radio.current;
-        if([current isEqual:target]){[self->_verified addObject:target];self->_lastSSID=current;self->_note=@"association_verified";}
-        else [self disable:@"association_not_confirmed_auto_off"];
-    });
+    [self confirmAssociation:target retry:0];
+}
+- (void)confirmAssociation:(NSString *)target retry:(int)retry {
+    if(![_pending isEqual:target])return;
+    NSString *current=_radio.current;
+    if([current isEqual:target]){_pending=@"";[_verified addObject:target];_lastSSID=current;_note=@"association_verified";return;}
+    if(retry>=4){_pending=@"";[self disable:@"association_not_confirmed_auto_off"];return;}
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC/2),dispatch_get_main_queue(),^{[self confirmAssociation:target retry:retry+1];});
 }
 - (BOOL)observeExternalSSID:(NSString *)current {
     if(_pending.length||[_lastSSID isEqual:current])return NO;
@@ -106,7 +107,7 @@ static NSString *const WPConfig=@"/var/jb/var/lib/wifipilot/selection.json";
     if(current.length&&([current isEqual:_a]||[current isEqual:_b])){
         // iOS may hand over first. Adopt the selected network, don't disable room-to-room monitoring.
         _policy.lastSwitch=NSProcessInfo.processInfo.systemUptime;
-        _nextScan=_policy.lastSwitch+WP_SCAN_INTERVAL;_note=@"pair_change_cooldown";
+        _lastScanStarted=_policy.lastSwitch;_note=@"pair_change_cooldown";
     }else [self disable:@"external_network_change_auto_off"];
     return YES;
 }
@@ -134,7 +135,10 @@ static NSString *const WPConfig=@"/var/jb/var/lib/wifipilot/selection.json";
     if([self observeExternalSSID:current])return;
     if(!_radio.powered||_radio.hotspot||NSProcessInfo.processInfo.lowPowerModeEnabled){[self disable:@"power_or_hotspot_auto_off"];return;}
     double now=NSProcessInfo.processInfo.systemUptime;
-    if(now>=_nextScan&&!_radio.busy&&!_pending.length){_nextScan=now+WP_SCAN_INTERVAL;[_radio scan];}
+    if(!_radio.busy&&!_pending.length){
+        int delay=WPScanDelay([_radio currentRSSI],_policy.candidate>=0);
+        if(now-_lastScanStarted>=delay&&[_radio scan])_lastScanStarted=now;
+    }
 }
 @end
 

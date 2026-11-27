@@ -82,6 +82,13 @@ static void WPJoinComplete(WPRef device,WPRef network,CFDictionaryRef info,int e
     if(!self.available)return @"";
     WPRef network=F.current(_device);NSString *name=[self name:network];if(network)CFRelease(network);return name;
 }
+- (int)currentRSSI {
+    if(!self.available)return 0;
+    WPRef network=F.current(_device);if(!network)return 0;
+    CFPropertyListRef value=F.property(network,CFSTR("RSSI"));int rssi=0;
+    if(!value||CFGetTypeID(value)!=CFNumberGetTypeID()||!CFNumberGetValue((CFNumberRef)value,kCFNumberIntType,&rssi)||!WPRSSIValid(rssi))rssi=0;
+    CFRelease(network);return rssi;
+}
 - (BOOL)powered {return self.available&&F.power(_device)==1;}
 - (BOOL)hotspot {return self.available&&F.mis&&F.mis(_manager)>0;}
 - (BOOL)scan {
