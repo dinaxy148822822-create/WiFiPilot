@@ -7,5 +7,6 @@ WiFiPilot_FILES = main.m
 WiFiPilot_CFLAGS = -fobjc-arc -Wall -Wextra
 WiFiPilot_FRAMEWORKS = UIKit Foundation
 WiFiPilot_CODESIGN_FLAGS = -Sentitlements.plist
+WiFiPilot_RESOURCE_FILES = Info.plist
 WiFiPilot_RESOURCE_DIRS = Resources
 include $(THEOS_MAKE_PATH)/application.mk

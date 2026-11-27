@@ -42,6 +42,7 @@ jobs:
           VERSION="$(awk '/^Version:/{print $2; exit}' control)"
           COUNT=0
           for DEB in packages/*.deb; do
+            dpkg-deb -c "$DEB" | tee -a "$RUNNER_TEMP/build.log"
             python3 scripts/validate_package.py "$DEB" 2>&1 | tee -a "$RUNNER_TEMP/build.log"
             cp "$DEB" "dist/WiFiPilot_${VERSION}_rootless.deb"
             COUNT=$((COUNT+1))
