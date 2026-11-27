@@ -34,6 +34,7 @@ jobs:
           cp -R "$RUNNER_TEMP/theos-sdks/"*.sdk "$HOME/theos/sdks/"
           echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
       - name: Build and validate rootless package
+        shell: bash
         run: |
           trap 'python3 scripts/annotate_log.py "$RUNNER_TEMP/build.log"' ERR
           gmake clean package FINALPACKAGE=1 DEBUG=0 2>&1 | tee "$RUNNER_TEMP/build.log"

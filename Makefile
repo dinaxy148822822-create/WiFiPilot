@@ -5,5 +5,5 @@ include $(THEOS)/makefiles/common.mk
 SUBPROJECTS += daemon app
 include $(THEOS_MAKE_PATH)/aggregate.mk
 
-after-stage::
-	chmod 0755 $(THEOS_STAGING_DIR)/DEBIAN/postinst $(THEOS_STAGING_DIR)/DEBIAN/prerm
+before-all::
+	chmod 0755 layout/DEBIAN/postinst layout/DEBIAN/prerm
