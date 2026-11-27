@@ -1,4 +1,5 @@
 #import "WPRadio.h"
+#import "../shared/Policy.h"
 #include <dlfcn.h>
 #include <CoreFoundation/CoreFoundation.h>
 
@@ -86,7 +87,7 @@ static void WPJoinComplete(WPRef device,WPRef network,CFDictionaryRef info,int e
 - (BOOL)scan {
     if(!self.available||self.busy||!self.powered||self.hotspot)return NO;
     double now=NSProcessInfo.processInfo.systemUptime;
-    if(now-_lastScan<30){_message=@"scan_rate_limited";return NO;}
+    if(now-_lastScan<WP_SCAN_INTERVAL){_message=@"scan_rate_limited";return NO;}
     _lastScan=now;_scanning=YES;_deadline=now+20;_message=@"scanning";
     int error=F.scan(_device,(__bridge CFDictionaryRef)@{},WPScanComplete,NULL);
     if(error){_scanning=NO;_message=[NSString stringWithFormat:@"scan_rejected_%d",error];if(self.scanFinished)self.scanFinished(error);return NO;}

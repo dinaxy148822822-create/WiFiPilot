@@ -30,4 +30,4 @@ On a configured Theos macOS host: run `python3 scripts/make_icons.py`, then `gma
 
 [Architecture and security](docs/ARCHITECTURE.md) · [API evidence](docs/SOURCES.md) · [Device test checklist](docs/TESTING.md) · [Security](SECURITY.md)
 
-WiFiPilot is not automatically added to the established **sayadev** APT source. Experimental DEBs are separate prereleases until real device feedback.
+WiFiPilot is available as an explicitly experimental package in the rootless **sayadev** APT source. Real device feedback is still required. Version 0.2.0 improves room-to-room handover between saved 5 GHz / 2.4 GHz SSIDs: ~15 s scans and two qualifying observations, with anti-flapping protection.

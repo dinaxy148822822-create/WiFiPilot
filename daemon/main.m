@@ -41,7 +41,7 @@ static NSString *const WPConfig=@"/var/jb/var/lib/wifipilot/selection.json";
 - (void)disable:(NSString *)note {_enabled=NO;_note=note;_policy.candidate=-1;_policy.samples=0;}
 - (NSDictionary *)snapshot {
     [_radio checkTimeout];
-    return @{@"version":@"0.1.0",@"available":@(_radio.available),@"busy":@(_radio.busy||_pending.length>0),@"wifiOn":@(_radio.powered),@"hotspot":@(_radio.hotspot),@"enabled":@(_enabled),@"a":_a,@"b":_b,@"current":_radio.current,@"known":_radio.known,@"signals":_radio.signals,@"testedA":@([_verified containsObject:_a]),@"testedB":@([_verified containsObject:_b]),@"note":_note?:@"",@"radio":_radio.message};
+    return @{@"version":@"0.2.0",@"available":@(_radio.available),@"busy":@(_radio.busy||_pending.length>0),@"wifiOn":@(_radio.powered),@"hotspot":@(_radio.hotspot),@"enabled":@(_enabled),@"a":_a,@"b":_b,@"current":_radio.current,@"known":_radio.known,@"signals":_radio.signals,@"testedA":@([_verified containsObject:_a]),@"testedB":@([_verified containsObject:_b]),@"note":_note?:@"",@"radio":_radio.message};
 }
 - (NSDictionary *)reply:(NSString *)error {NSMutableDictionary *result=[[self snapshot] mutableCopy];if(error)result[@"error"]=error;return result;}
 - (NSDictionary *)handle:(NSDictionary *)command {
@@ -100,26 +100,41 @@ static NSString *const WPConfig=@"/var/jb/var/lib/wifipilot/selection.json";
         else [self disable:@"association_not_confirmed_auto_off"];
     });
 }
+- (BOOL)observeExternalSSID:(NSString *)current {
+    if(_pending.length||[_lastSSID isEqual:current])return NO;
+    _lastSSID=current;_policy.candidate=-1;_policy.samples=0;
+    if(current.length&&([current isEqual:_a]||[current isEqual:_b])){
+        // iOS may hand over first. Adopt the selected network, don't disable room-to-room monitoring.
+        _policy.lastSwitch=NSProcessInfo.processInfo.systemUptime;
+        _nextScan=_policy.lastSwitch+WP_SCAN_INTERVAL;_note=@"pair_change_cooldown";
+    }else [self disable:@"external_network_change_auto_off"];
+    return YES;
+}
 - (void)scanFinished:(int)error {
     if(error){[self disable:@"scan_failed_auto_off"];return;}
     if(!_enabled)return;
     NSString *current=_radio.current;
-    if(![current isEqual:_lastSSID]&&!_pending.length){[self disable:@"external_network_change_auto_off"];_lastSSID=current;return;}
+    if([self observeExternalSSID:current])return;
     NSArray *known=_radio.known;
     if(![known containsObject:_a]||![known containsObject:_b]){[self disable:@"saved_network_removed_auto_off"];return;}
     if(NSProcessInfo.processInfo.lowPowerModeEnabled||!_radio.powered||_radio.hotspot){[self disable:@"power_or_hotspot_auto_off"];return;}
     int index=[current isEqual:_a]?0:([current isEqual:_b]?1:-1);
     int choice=WPPolicyStep(&_policy,NSProcessInfo.processInfo.systemUptime,YES,index,[_radio.signals[_a] intValue],[_radio.signals[_b] intValue]);
-    if(choice>=0)[self join:choice==0?_a:_b manual:NO];
+    double now=NSProcessInfo.processInfo.systemUptime;
+    if(choice>=0){if(![self join:choice==0?_a:_b manual:NO])[self disable:@"join_not_started"];}
+    else if(_policy.candidate>=0)_note=@"better_signal_confirming";
+    else if(now-_policy.lastSwitch<WP_COOLDOWN_SECONDS)_note=@"handover_cooldown";
+    else if(_policy.count>=WP_MAX_ATTEMPTS_HOUR)_note=@"handover_hour_limit";
+    else _note=@"monitoring_best_signal";
 }
 - (void)tick {
     [_radio checkTimeout];if(!_enabled)return;
     if(!_radio.available){[self disable:@"radio_unavailable_auto_off"];return;}
     NSString *current=_radio.current;
-    if(!_pending.length&&![_lastSSID isEqual:current]){_lastSSID=current;[self disable:@"external_network_change_auto_off"];return;}
+    if([self observeExternalSSID:current])return;
     if(!_radio.powered||_radio.hotspot||NSProcessInfo.processInfo.lowPowerModeEnabled){[self disable:@"power_or_hotspot_auto_off"];return;}
     double now=NSProcessInfo.processInfo.systemUptime;
-    if(now>=_nextScan&&!_radio.busy&&!_pending.length){_nextScan=now+45;[_radio scan];}
+    if(now>=_nextScan&&!_radio.busy&&!_pending.length){_nextScan=now+WP_SCAN_INTERVAL;[_radio scan];}
 }
 @end
 

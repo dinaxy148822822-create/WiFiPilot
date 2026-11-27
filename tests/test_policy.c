@@ -1,27 +1,38 @@
 #include "../shared/Policy.h"
 #include <assert.h>
 #include <stdio.h>
-static int qualifying(WPPolicy *p,double t,int current){int r0=current==0?-83:-60,r1=current==0?-60:-83;assert(WPPolicyStep(p,t,true,current,r0,r1)==-1);assert(WPPolicyStep(p,t+45,true,current,r0,r1)==-1);return WPPolicyStep(p,t+90,true,current,r0,r1);}
+static int qualifies(WPPolicy *p,double t,int current,int a,int b){assert(WPPolicyStep(p,t,true,current,a,b)==-1);return WPPolicyStep(p,t+15,true,current,a,b);}
 int main(void){WPPolicy p;WPPolicyReset(&p);
- assert(qualifying(&p,0,0)==1);
- assert(WPPolicyStep(&p,100,true,1,-60,-83)==-1);
- assert(qualifying(&p,270,1)==0);
- WPPolicyReset(&p);for(int i=0;i<4;i++)assert(qualifying(&p,i*300,0)==1);
- assert(WPPolicyStep(&p,1400,true,0,-83,-60)==-1);
- assert(qualifying(&p,3600,0)==1);
- WPPolicyReset(&p);assert(WPPolicyStep(&p,0,true,0,-83,-60)==-1);
- for(int i=1;i<20;i++)assert(WPPolicyStep(&p,i,true,0,-83,-60)==-1);
- assert(p.samples==1);
- assert(WPPolicyStep(&p,45,true,0,0,-60)==-1);assert(p.samples==0);
- assert(WPPolicyStep(&p,90,true,0,-83,0)==-1);assert(p.samples==0);
- assert(WPPolicyStep(&p,135,true,0,-101,-60)==-1);
- assert(WPPolicyStep(&p,180,true,0,60,80)==-1);
- assert(WPPolicyStep(&p,225,true,0,-70,-45)==-1);
- assert(WPPolicyStep(&p,270,true,0,-80,-69)==-1);
- assert(WPPolicyStep(&p,315,true,0,-76,-66)==-1);
- assert(WPPolicyStep(&p,360,true,-1,-90,-50)==-1);
- assert(WPPolicyStep(&p,405,false,0,-90,-50)==-1);
- assert(qualifying(&p,450,0)==1);
- WPPolicyReset(&p);assert(WPPolicyStep(&p,0,true,0,-83,-60)==-1);
- assert(WPPolicyStep(&p,45,true,1,-60,-83)==-1);assert(p.candidate==0&&p.samples==1);
- puts("PASS: hysteresis, stability, rate limits, cooldown, missing/invalid RSSI, opt-in, external SSID, candidate reset");return 0;}
+ /* Living room 5 GHz becomes weak in bedroom: choose the non-5G SSID. */
+ assert(qualifies(&p,0,0,-84,-61)==1);
+ /* Walking back to living room: reverse selection works equally; no band/name preference. */
+ assert(WPPolicyStep(&p,30,true,1,-54,-81)==-1);
+ assert(qualifies(&p,75,1,-54,-81)==0);
+ WPPolicyReset(&p);assert(qualifies(&p,0,0,-70,-52)==1);
+ assert(WPBetterSignal(-78,-70));assert(WPBetterSignal(-70,-52));
+ assert(!WPBetterSignal(-55,-50));assert(!WPBetterSignal(-78,-74));
+ assert(!WPBetterSignal(-90,-83));assert(!WPBetterSignal(0,-50));assert(!WPBetterSignal(-90,0));
+ WPPolicyReset(&p);assert(WPPolicyStep(&p,0,true,0,-84,-61)==-1);
+ for(int i=1;i<15;i++)assert(WPPolicyStep(&p,i,true,0,-84,-61)==-1);
+ assert(p.samples==1);assert(WPPolicyStep(&p,15,true,0,-84,-61)==1);
+ /* A single transient spike must not trigger; bad/unknown measurements reset confirmation. */
+ WPPolicyReset(&p);assert(WPPolicyStep(&p,0,true,0,-84,-61)==-1);
+ assert(WPPolicyStep(&p,15,true,0,-60,-61)==-1);assert(p.samples==0);
+ assert(WPPolicyStep(&p,30,true,0,-84,-61)==-1);
+ assert(WPPolicyStep(&p,45,true,0,-84,0)==-1);assert(p.samples==0);
+ assert(WPPolicyStep(&p,60,true,-1,-84,-61)==-1);
+ assert(WPPolicyStep(&p,75,false,0,-84,-61)==-1);
+ assert(WPPolicyStep(&p,90,true,0,-101,-61)==-1);
+ assert(WPPolicyStep(&p,105,true,0,-84,60)==-1);
+ /* A scan gap is not evidence that the advantage was continuously observed. */
+ WPPolicyReset(&p);assert(WPPolicyStep(&p,0,true,0,-84,-61)==-1);
+ assert(WPPolicyStep(&p,60,true,0,-84,-61)==-1);assert(p.samples==1);
+ assert(WPPolicyStep(&p,75,true,0,-84,-61)==1);
+ WPPolicyReset(&p);for(int i=0;i<12;i++)assert(qualifies(&p,i*90,0,-84,-61)==1);
+ assert(WPPolicyStep(&p,1200,true,0,-84,-61)==-1);
+ assert(WPPolicyStep(&p,1215,true,0,-84,-61)==-1);
+ assert(qualifies(&p,3600,0,-84,-61)==1);
+ /* Switching direction during confirmation starts fresh. */
+ WPPolicyReset(&p);assert(WPPolicyStep(&p,0,true,0,-84,-61)==-1);
+ assert(WPPolicyStep(&p,15,true,1,-54,-81)==-1);assert(p.candidate==0&&p.samples==1);
+ puts("PASS: room-to-room 5G/plain SSIDs both directions; weak/clearly-better signal; 15-second confirmation; no flapping; cooldown; hourly cap; missing RSSI and stale scans");return 0;}
