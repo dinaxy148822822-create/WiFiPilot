@@ -14,7 +14,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Test portable policy and source safety
         run: |
           cc -std=c11 -O2 -Wall -Wextra -Werror tests/test_policy.c -o "$RUNNER_TEMP/wp-policy"
@@ -35,12 +35,13 @@ jobs:
           echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
       - name: Build and validate rootless package
         run: |
-          gmake clean package FINALPACKAGE=1 DEBUG=0
+          trap 'python3 scripts/annotate_log.py "$RUNNER_TEMP/build.log"' ERR
+          gmake clean package FINALPACKAGE=1 DEBUG=0 2>&1 | tee "$RUNNER_TEMP/build.log"
           mkdir -p dist
           VERSION="$(awk '/^Version:/{print $2; exit}' control)"
           COUNT=0
           for DEB in packages/*.deb; do
-            python3 scripts/validate_package.py "$DEB"
+            python3 scripts/validate_package.py "$DEB" 2>&1 | tee -a "$RUNNER_TEMP/build.log"
             cp "$DEB" "dist/WiFiPilot_${VERSION}_rootless.deb"
             COUNT=$((COUNT+1))
           done

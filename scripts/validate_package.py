@@ -10,9 +10,14 @@ with tempfile.TemporaryDirectory() as directory:
  for binary in (app/'WiFiPilot',daemon):
   assert binary.is_file(),str(binary)
   archs=run('lipo','-archs',str(binary)).decode().split();assert 'arm64' in archs and 'arm64e' in archs,archs
-  ent=plistlib.loads(run('ldid','-e',str(binary)));assert ent.get('platform-application') is True
-  assert not any(k in ent for k in ('get-task-allow','task_for_pid-allow','keychain-access-groups'))
- assert plistlib.loads(run('ldid','-e',str(daemon))).get('com.apple.wifi.manager-access') is True
+  for arch in ('arm64','arm64e'):
+   thin=root/(binary.name+'-'+arch)
+   subprocess.run(['lipo',str(binary),'-thin',arch,'-output',str(thin)],check=True)
+   ent=plistlib.loads(run('ldid','-e',str(thin)))
+   assert ent.get('platform-application') is True
+   assert not any(k in ent for k in ('get-task-allow','task_for_pid-allow','keychain-access-groups'))
+   if binary==daemon:assert ent.get('com.apple.wifi.manager-access') is True
+   thin.unlink()
  assert (app/'Icon60@3x.png').is_file()
  assert plistlib.loads((app/'Info.plist').read_bytes())['CFBundleIdentifier']=='local.wifipilot.app'
  job=root/'var/jb/Library/LaunchDaemons/local.wifipilot.daemon.plist';assert job.is_file()
